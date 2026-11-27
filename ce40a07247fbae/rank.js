@@ -1,6 +1,6 @@
 // The Rank screen: the queue grouped by ladder with a "Rank something" box, then the session's Views — a log's prompts (the
 // bucket's, before it; a notes-only session's `notes`, instead of it), bucket, the thrown-card deck (deck.js), ask-kind / ask-city,
-// the confirm sheet, filed, and `noted` (where a notes-only session's answers went). Every answer is one POST with the
+// the confirm sheet, the result screen (filed, filing, noted: what was saved and where it goes next) and its Done. Every answer is one POST with the
 // step the View came from; a 409 swaps in where the session really is. A question carries the View each answer
 // returns (`next`), so an answer is drawn on the tap and its POST runs behind it. Skip on a queued entry drops it from
 // the queue (it stays under Unranked in Lists); Skip on a re-rate just abandons it. Nothing is written before Save (a log's
@@ -136,7 +136,7 @@ function renderBucket(app, v) {
     ${pinned(v)}
     <h2>How was it?</h2>
     <p class="hint">${v.prior != null ? `You have it at ${num(v.prior)} — Skip keeps that.` : `I'll place it against your other ${esc(v.label)} from here.`}</p>
-    <div class="controls col">${BUCKETS.map(([id, l]) => `<button class="pill big" data-act="bucket" data-bucket="${id}">${l}</button>`).join("")}</div>
+    <div class="controls buckets">${BUCKETS.map(([id, l]) => `<button class="pill big" data-act="bucket" data-bucket="${id}">${l}</button>`).join("")}</div>
     <div class="controls"><button class="pill quiet" data-act="skip">Skip</button></div>`;
   bind(app, (act, b) => {
     if (act === "bucket") { haptic("light"); op(app, "bucket", { bucket: b.dataset.bucket }); }
@@ -286,7 +286,7 @@ function renderConfirm(app, v) {
       <div class="row"><button class="pill fill" data-act="save">Save to ${esc(where)}</button><button class="pill quiet" data-act="skip">Skip</button></div>
     </div>`;
   for (const k of ["override", "year", "author", "note"]) { const el = $(k); if (el) el.addEventListener("input", () => { typed[k] = el.value; }); }
-  bind(app, (act) => {
+  bind(app, (act, b) => {
     if (act === "up" || act === "down") { typed.override = ""; op(app, "nudge", { dir: act }); }   // a nudge takes the server's new score; the note, year and author stay
     if (act === "skip") op(app, "skip", {});
     if (act === "save") {
@@ -304,28 +304,60 @@ function renderConfirm(app, v) {
       if (a) body.author = a;
       const notes = notesOf(typed);
       if (notes.length) body.notes = notes;
+      b.disabled = true;   // a Save can wait seconds for its reply (a place's filing kick); every reply re-renders the screen, which restores the button
       op(app, "confirm", body);
     }
   });
 }
 
-// ---------- filed: patch the home, open the ladder on the entry ----------
-async function renderFiled(app, v) {
-  hapticNote("success");
-  app.state.session = null; dropDraft(v.id);
+// ---------- the result screen: what was saved, then Done ----------
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** The note's name for the entry: a place goes by its city, everything else by the ladder's label ("Films"). */
+const labelOf = (v) => cap(v.domain === "place" ? (v.city || v.label) : v.label);
+const resultSheet = (v, parts, line, extra) => `
+    <div class="sheet">
+      <div class="big num">${Number(v.score).toFixed(1)}</div>
+      <div><b>${esc(v.item.name)}</b> ${meta(parts)}</div>
+      <p class="hint left">${line}</p>
+      <div class="row">${extra || ""}<button class="pill fill" data-act="done">Done</button></div>
+    </div>`;
+/** Done closes the app for the session it was launched with (the chat's button), and opens Lists on the entry otherwise. */
+async function finish(app, v) {
+  if (app.state.session !== v) return;   // a second tap, or a Re-rate that already moved on
+  if (app.mini && app.state.launched === v.id) return app.close();
+  app.state.session = null;
   app.state.highlight = { domain: v.domain, name: v.item.name };
-  app.state.listTab = v.domain;
-  app.state.kind = null; app.state.q = "";
+  app.state.listTab = v.domain; app.state.kind = null; app.state.q = "";
   await app.loadHome(v.domain === "place" ? v.city : null);
-  toast(`Saved — ${Number(v.score).toFixed(1)} in ${v.where}`);   // after the load: a failed refresh's toast must not replace it
-  patchHome(app.state.home, v);
+  if (app.state.session || $("screen").hidden) return;   // he started a rating meanwhile, or the load found the link dead (the expired screen stays)
+  if (v.kind === "filed") patchHome(app.state.home, v);
   app.show("lists");
+  (screen().querySelector("li.hl") || $("tabs").querySelector('[aria-selected="true"]')).focus({ preventScroll: true });   // Done is gone
+}
+/** Re-rate: a new session for the item; focus its first bucket button (Re-rate is gone). */
+function rerate(app, v) {
+  return app.start({ item: v.item.name, domain: v.domain, year: v.item.year, city: v.city }).then(() => screen().querySelector('[data-act="bucket"]')?.focus({ preventScroll: true }));
+}
+function renderFiled(app, v) {
+  // Once per View, not once per render (a Rank→Lists→Rank trip draws this again). The home is patched in place, so Lists is right at once.
+  if (!v.settled) {
+    v.settled = true; hapticNote("success"); dropDraft(v.id);
+    app.state.highlight = { domain: v.domain, name: v.item.name }; app.state.listTab = v.domain;
+    app.state.kind = null; app.state.q = "";   // a filter left on Lists would hide the new entry
+    patchHome(app.state.home, v);
+  }
+  screen().innerHTML = resultSheet(v, [v.item.year, v.item.kind], `Saved to ${esc(labelOf(v))}.`, `<button class="pill" data-act="rerate">Re-rate</button>`);
+  bind(app, (act) => {
+    if (act === "rerate") rerate(app, v);
+    if (act === "done") finish(app, v);
+  });
+  $("screen").querySelector('[data-act="done"]').focus({ preventScroll: true });   // the Save removed the control that had it
 }
 /** The API drops its home cache on a write, but another isolate may still serve the old one for up to a minute:
  *  put the entry where it now belongs so the highlight always lands. Idempotent. */
 function patchHome(home, v) {
   const d = home && home.domains.find((x) => x.id === v.domain);
-  if (!d) return;
+  if (!d || (v.domain === "place" && v.city !== d.city)) return;   // another city's ladder is not this entry's
   const same = (e) => e.name.toLowerCase() === v.item.name.toLowerCase();
   d.queue = d.queue.filter((e) => !same(e));
   d.unranked = d.unranked.filter((e) => !same(e));
@@ -356,7 +388,7 @@ function renderFailed(app, v) {
       ${v.reason === "needs-author" ? `<input id="author" class="field" type="text" maxlength="80" placeholder="Author" aria-label="Author">` : ""}
       <div class="row">${retryable ? `<button class="pill fill" data-act="save">Save again</button>` : ""}<button class="pill quiet" data-act="skip">Skip</button></div>
     </div>`;
-  bind(app, (act) => {
+  bind(app, (act, b) => {
     if (act === "skip") op(app, "skip", {});
     if (act === "save") {
       const body = {};
@@ -365,26 +397,39 @@ function renderFailed(app, v) {
       const a = v.reason === "needs-author" ? $("author").value.trim() : "";
       if (a) body.author = a;
       const notes = notesOf(draftFor(v.id)); if (notes.length) body.notes = notes;   // the draft is kept on a failed write: Save again carries the prompts' answers
+      b.disabled = true;
       op(app, "confirm", body);   // no score, no Why line: the engine files exactly what was confirmed
     }
   });
 }
 
-// ---------- filing: a place's meal is logged and its city note is Tori's agent turn, started from the 📝 card the Save sent to Telegram; a film or book is here only while its write is still running ----------
+// ---------- filing: a place's meal is logged and its city note is Tori's agent turn (started by the Save inside Telegram, or by the card the Save sent); a film or book is here only while its write is still running ----------
+/** Who writes the city note, by the Save's `handoff`: Tori herself (`auto`), the card in the chat (`card`), or unknown (a reload, an older API). */
+const placeLine = (handoff, city) => handoff === "auto" ? `Saved. Tori is writing the ${city} entry. The chat shows it when it is done.`
+  : handoff === "card" ? `Saved. Tap File it in Telegram and Tori writes the ${city} entry.` : `Saved. The ${city} entry is finished in the chat.`;
+let filingPoll = 0;   // the running poll of a film still in `filing`: one at a time
 function renderFiling(app, v) {
   const place = v.domain === "place";
   if (place) dropDraft(v.id);   // a place's confirm succeeded: its answers are with its filing turn now
-  screen().innerHTML = `
-    <div class="sheet">
-      <div class="big num">${Number(v.score).toFixed(1)}</div>
-      <div><b>${esc(v.item.name)}</b> ${meta(place ? [v.city, v.item.kind] : [v.item.year, v.item.kind])}</div>
-      <p class="hint left">${place ? `Logged. Tap 📝 File it in Telegram and Tori writes the ${esc(v.city ?? "city")} note.` : "Saving… this takes a few seconds."}</p>
-      <div class="row"><button class="pill fill" data-act="done">Done</button></div>
-    </div>`;
-  bind(app, (act) => { if (act === "done") { app.state.session = null; app.loadHome().then(() => renderRank(app)); } });
+  screen().innerHTML = resultSheet(v, place ? [v.city, v.item.kind] : [v.item.year, v.item.kind],
+    place ? placeLine(v.handoff, esc(v.city ?? "city")) : "Saving… this takes a few seconds.");
+  bind(app, (act) => { if (act === "done") finish(app, v); });
+  $("screen").querySelector('[data-act="done"]').focus({ preventScroll: true });
   // A film or book is in `filing` only while its write runs (a second Save answered with a 409, a `?s=` reopen): look again every 1.5 s
-  // while the row still says filing. Leaving Rank stops it (coming back re-renders this sheet and starts it again); Done ends it.
-  if (!place) setTimeout(() => { if (app.state.session === v && app.state.screen === "rank") app.open(v.id); }, 1500);
+  // while the row still says filing, and redraw only when the row has moved (a redraw would pull focus back to Done). Leaving Rank stops it
+  // (coming back re-renders this sheet and starts it again); Done ends it.
+  if (place) return;
+  const id = ++filingPoll, here = () => id === filingPoll && app.state.session === v && app.state.screen === "rank";
+  const poll = () => setTimeout(async () => {
+    if (!here()) return;
+    let r;
+    try { r = await call("GET", { session: v.id }); }
+    catch (e) { if (e instanceof Gone) return app.needLink(); return toast("Couldn't reach Tori. Check your connection."); }
+    if (!here()) return;
+    if (sameView(r, v)) return poll();
+    app.state.session = r; app.state.last = null; renderRank(app);
+  }, 1500);
+  poll();
 }
 
 // ---------- the note could not be read: the bucket stays claimed, so a tap can try again ----------
@@ -408,11 +453,11 @@ const tmdbCredit = () => `<p class="credit" id="tmdb-credit"><img src="/ce40a072
 /** The look Alex picked (Task 11). The markup carries the ids pl, pq, answer, pn and pnext, and puts TMDB's credit (id tmdb-credit) where
  *  Alex saw it when `credit` is set. Only the prompt count `n` is drawn here: fill() sets #pl, #pq, #pn and #pnext right after this lands,
  *  with textContent, because a prompt's label and text are model output and none of it may go through innerHTML. */
-const promptMarkup = (n, credit) => `
+const promptMarkup = (n, credit, rows) => `
     <div class="sheet prompt">
       <div class="label" id="pl"></div>
       <h2 id="pq"></h2>
-      <textarea id="answer" class="field" rows="3" maxlength="300" enterkeyhint="next" autofocus aria-labelledby="pq" placeholder="A line or two — or skip it"></textarea>
+      <textarea id="answer" class="field" rows="${rows}" maxlength="300" enterkeyhint="next" autofocus aria-labelledby="pq" placeholder="A line or two — or skip it"></textarea>
       <div class="row between"><span class="meta"><span class="num" id="pn"></span> of <span class="num">${n}</span></span>
         <span class="row"><button class="pill quiet" data-act="skip-prompt">Skip</button><button class="pill fill" id="pnext" data-act="next"></button></span></div>
       ${credit ? tmdbCredit() : ""}
@@ -427,7 +472,7 @@ function renderPrompts(app, v) {
   d.prompts = v.prompts;
   const n = v.prompts.length, notesOnly = v.kind === "notes";
   if (d.at >= n) d.at = n - 1;   // only a notes-only session gets here with every prompt passed: its Save is on the last one
-  screen().innerHTML = `${pinned(v)}${promptMarkup(n, v.domain === "movie" || v.domain === "show")}`;
+  screen().innerHTML = `${pinned(v)}${promptMarkup(n, v.domain === "movie" || v.domain === "show", app.mini ? 2 : 3)}`;
   const box = $("answer");
   const fill = () => {
     const p = v.prompts[d.at];
@@ -450,7 +495,7 @@ function renderPrompts(app, v) {
   fill();
 }
 
-// ---------- notes saved: where they went, and Re-rate when it already has a score ----------
+// ---------- notes saved: which note they went to, and Re-rate when it already has a score ----------
 function renderNoted(app, v) {
   const d = draft && draft.id === v.id ? draft : null;
   // Once per View, not once per render (a Rank→Lists→Rank trip draws this again): `wrote` is how many answers the Save carried, or null
@@ -460,14 +505,15 @@ function renderNoted(app, v) {
   screen().innerHTML = `
     ${pinned(v)}
     <div class="sheet">
-      <p class="hint left">${v.wrote === 0 ? "Nothing written — no answers." : `Notes saved to ${esc(v.where)}.`}</p>
+      <p class="hint left">${v.wrote === 0 ? "Nothing written — no answers." : `Notes saved to ${esc(labelOf(v))}.`}</p>
       ${v.prior != null ? `<p class="hint left">You have it at ${num(v.prior)}.</p>` : ""}
       <div class="row">${v.prior != null ? `<button class="pill" data-act="rerate">Re-rate</button>` : ""}<button class="pill fill" data-act="done">Done</button></div>
     </div>`;
   bind(app, (act) => {
-    if (act === "rerate") app.start({ item: v.item.name, domain: v.domain, year: v.item.year, city: v.city });
-    if (act === "done") { app.state.session = null; renderRank(app); }
+    if (act === "rerate") rerate(app, v);
+    if (act === "done") finish(app, v);
   });
+  $("screen").querySelector('[data-act="done"]').focus({ preventScroll: true });
 }
 
 // ---------- a notes save that didn't land: the reason and Save again (the answers stay in the draft) ----------

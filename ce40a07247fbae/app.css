@@ -8,13 +8,17 @@
   --shadow:0 10px 30px -12px rgba(40,32,24,.28); --shadow-lift:0 20px 46px -16px rgba(40,32,24,.36);
   --ease:cubic-bezier(.2,.7,.2,1); --drkm:0;
   --font:"ABC Areal",-apple-system,"Helvetica Neue",Arial,sans-serif;
+  /* The device inset and the content inset add: Telegram measures one from the screen edge and the other from its own controls (full screen).
+     Outside Telegram the --tg-* variables are unset and only the browser's env() counts. */
+  --inset-top:calc(max(env(safe-area-inset-top,0px), var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px));
+  --inset-bottom:calc(max(env(safe-area-inset-bottom,0px), var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --paper:#171512; --deep:#221F1B; --print:#201D19; --ink:#EEE8DC; --ink-2:#ADA494; --ink-3:#9A9184; --line:rgba(238,232,220,.14); --border:rgba(238,232,220,.34); --sienna:#D49B5F; --good:#7FA68A; --mid:#CFA85A; --bad:#C77C6C; --shadow:0 10px 30px -12px rgba(0,0,0,.5); --shadow-lift:0 20px 46px -16px rgba(0,0,0,.6); --drkm:1; color-scheme:dark } }
 :root[data-theme="dark"]{ --paper:#171512; --deep:#221F1B; --print:#201D19; --ink:#EEE8DC; --ink-2:#ADA494; --ink-3:#9A9184; --line:rgba(238,232,220,.14); --border:rgba(238,232,220,.34); --sienna:#D49B5F; --good:#7FA68A; --mid:#CFA85A; --bad:#C77C6C; --shadow:0 10px 30px -12px rgba(0,0,0,.5); --shadow-lift:0 20px 46px -16px rgba(0,0,0,.6); --drkm:1; color-scheme:dark }
 
 html{ min-height:100%; } body{ min-height:100vh; min-height:100dvh; }
 html{ background:var(--paper); }
-body{ box-sizing:border-box; margin:0; background:radial-gradient(135% 110% at 50% -10%, var(--paper) 0%, var(--deep) 100%) fixed, var(--paper); color:var(--ink); font-family:var(--font); font-size:15px; line-height:1.45; font-variation-settings:"DRKM" var(--drkm); padding-inline:max(16px, env(safe-area-inset-left,0px)) max(16px, env(safe-area-inset-right,0px)); padding-block:calc(14px + env(safe-area-inset-top,0px)) calc(40px + env(safe-area-inset-bottom,0px)); -webkit-font-smoothing:antialiased; }
+body{ box-sizing:border-box; margin:0; background:radial-gradient(135% 110% at 50% -10%, var(--paper) 0%, var(--deep) 100%) fixed, var(--paper); color:var(--ink); font-family:var(--font); font-size:15px; line-height:1.45; font-variation-settings:"DRKM" var(--drkm); padding-inline:max(16px, env(safe-area-inset-left,0px)) max(16px, env(safe-area-inset-right,0px)); padding-block:calc(14px + var(--inset-top)) calc(40px + var(--inset-bottom)); -webkit-font-smoothing:antialiased; }
 *{ box-sizing:border-box; }
 [hidden]{ display:none !important; }
 button{ font:inherit; color:inherit; }
@@ -28,6 +32,11 @@ button{ font:inherit; color:inherit; }
 .tabs button{ min-height:36px; padding:0 14px; border:1px solid var(--border); background:transparent; color:var(--ink); border-radius:999px; font-size:13px; cursor:pointer; white-space:nowrap; }
 .tabs button[aria-selected="true"]{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
 button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
+/* the status strip: the pinned line, one 44 px button on a row of its own under the wordmark; a tap returns to the chat */
+.strip{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:8px 14px; text-align:left; font-size:14px; color:var(--ink-2); background:var(--print); border:1px solid var(--line); border-radius:2px; cursor:pointer; }
+.strip .chev{ flex:none; width:8px; height:8px; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg); }
+/* the Home Screen offer sits above the screen area while Lists is up */
+.offer p{ margin:0; font-size:15px; }
 .state{ color:var(--ink-2); padding:40px 0; text-align:center; max-width:40ch; margin:0 auto; }
 
 .screen{ display:flex; flex-direction:column; gap:16px; }
@@ -61,6 +70,9 @@ h2{ font-size:21px; font-weight:600; letter-spacing:-.02em; line-height:1.2; mar
 
 .controls{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
 .controls.col{ flex-direction:column; align-items:stretch; }
+/* the three buckets on one row: equal columns, a label wraps before it is ever cut */
+.controls.buckets{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.controls.buckets .pill{ padding:0 4px; white-space:normal; line-height:1.2; text-wrap:balance; }
 .pill{ min-height:44px; padding:0 16px; border-radius:999px; border:1px solid var(--border); background:transparent; color:var(--ink); font-size:14px; cursor:pointer; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pill.quiet{ border-color:transparent; color:var(--ink-2); }
 .pill.fill{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
@@ -79,7 +91,7 @@ h2{ font-size:21px; font-weight:600; letter-spacing:-.02em; line-height:1.2; mar
 .field::placeholder{ color:var(--ink-3); }
 .row .field{ width:auto; flex:1; }
 textarea.field{ resize:vertical; }
-.toast{ position:fixed; left:16px; right:16px; width:fit-content; margin-inline:auto; top:calc(14px + env(safe-area-inset-top,0px)); transform:translateY(-8px); background:var(--ink); color:var(--paper); border-radius:2px; padding:10px 14px; font-size:14px; box-shadow:var(--shadow); opacity:0; transition:opacity .2s var(--ease), transform .2s var(--ease); pointer-events:none; z-index:5; max-width:calc(100vw - 32px); }
+.toast{ position:fixed; left:16px; right:16px; width:fit-content; margin-inline:auto; top:calc(14px + var(--inset-top)); transform:translateY(-8px); background:var(--ink); color:var(--paper); border-radius:2px; padding:10px 14px; font-size:14px; box-shadow:var(--shadow); opacity:0; transition:opacity .2s var(--ease), transform .2s var(--ease); pointer-events:none; z-index:5; max-width:calc(100vw - 32px); }
 .toast.show{ opacity:1; transform:none; }
 
 /* the queue and the add box */
@@ -111,5 +123,10 @@ details.unranked .list{ margin-top:8px; }
 .credit{ display:flex; align-items:center; gap:8px; margin:0; font-size:11px; line-height:1.35; color:var(--ink-3); }
 .credit img{ height:12px; width:auto; flex:none; }
 .prompt{ gap:12px; }
+/* in the Mini App, with the full-screen insets (about 100 px on a phone), the prompt screen gives up what sits above its question and its answer
+   box (rows 2, in rank.js), so Next stays above the keyboard: no strip while a prompt is up (a prompt is one short task), and tighter gaps */
+.mini .prompt{ gap:8px; padding-top:12px; }
+.mini .app:has(.prompt){ gap:8px; }
+.app:has(.prompt) > .strip{ display:none; }
 .prompt h2{ font-size:19px; }
 .prompt .credit{ border-top:1px solid var(--line); padding-top:10px; }

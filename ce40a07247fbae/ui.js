@@ -14,7 +14,7 @@ let toastTimer;
 export function toast(text) {
   const el = $("toast");
   el.textContent = text; el.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 1500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3000);
 }
 
 // Every answer re-renders the screen, which would drop keyboard focus on <body>: put it back on the same control.
