@@ -282,7 +282,7 @@ function renderConfirm(app, v) {
       </div>
       ${needYear ? `<input id="year" class="field num" type="number" inputmode="numeric" min="1800" max="2100" placeholder="Year — it isn't on the note yet" aria-label="Year" value="${esc(typed.year)}">` : ""}
       ${needAuthor ? `<input id="author" class="field" type="text" maxlength="80" placeholder="Author — it isn't on the note yet" aria-label="Author" value="${esc(typed.author)}">` : ""}
-      <textarea id="note" class="field" rows="2" maxlength="300" placeholder="Why ${Number(v.score).toFixed(1)} — a line, or leave it to the trail" aria-label="Why line">${esc(typed.note)}</textarea>
+      <textarea id="note" class="field" rows="2" maxlength="300" placeholder="Why ${Number(v.score).toFixed(1)} — a line, or leave it blank" aria-label="Why line">${esc(typed.note)}</textarea>
       <div class="row"><button class="pill fill" data-act="save">Save to ${esc(where)}</button><button class="pill quiet" data-act="skip">Skip</button></div>
     </div>`;
   for (const k of ["override", "year", "author", "note"]) { const el = $(k); if (el) el.addEventListener("input", () => { typed[k] = el.value; }); }

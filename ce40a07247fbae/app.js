@@ -4,7 +4,7 @@
 // the app is full screen, shows the pinned line as a strip that leads back to the chat, and offers the Home Screen shortcut once.
 import { $, toast, setTheme } from "./ui.js";
 import { api, apiUrl, call, Gone } from "./api.js";
-import { renderRank } from "./rank.js?v=20261126";
+import { renderRank } from "./rank.js?v=20261127";
 import { renderLists } from "./lists.js";
 
 /** Areal (Dinamo's free Are.na face) loads from the project's public-read `fonts` bucket, on the host the API lives on.
